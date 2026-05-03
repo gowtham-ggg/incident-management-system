@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+coverage/
+.env
+.env.local
+logs/
+*.log
+.DS_Store
+.codex
+
+# Keep env examples tracked
+!.env.example
+!**/.env.example
+
+# Local submission tracker (optional; excluded from final submission)
+docs/submission-checklist.md

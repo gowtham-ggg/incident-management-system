@@ -1,0 +1,101 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Severity {
+  P0
+  P1
+  P2
+  P3
+}
+
+enum IncidentStatus {
+  OPEN
+  INVESTIGATING
+  RESOLVED
+  CLOSED
+}
+
+enum ComponentType {
+  RDBMS
+  QUEUE
+  MCP
+  API
+  CACHE
+  NOSQL
+}
+
+model Incident {
+  id            String         @id @default(uuid())
+  componentId   String
+  componentType ComponentType
+  severity      Severity
+  status        IncidentStatus @default(OPEN)
+  title         String
+  signalCount   Int            @default(1)
+  firstSignalAt DateTime
+  lastSignalAt  DateTime
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  rcaRecord     RcaRecord?
+  auditLogs     IncidentAuditLog[]
+
+  @@index([componentId])
+  @@index([status])
+  @@index([severity])
+  @@map("incidents")
+}
+
+model RcaRecord {
+  id                String   @id @default(uuid())
+  incidentId        String   @unique
+  incidentStartTime DateTime
+  incidentEndTime   DateTime
+  rootCauseCategory String
+  fixApplied        String
+  preventionSteps   String
+  mttrMinutes       Int
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  incident          Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  @@map("rca_records")
+}
+
+model IncidentAuditLog {
+  id         String   @id @default(uuid())
+  incidentId String
+  action     String
+  fromStatus String?
+  toStatus   String?
+  message    String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  incident   Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  @@index([incidentId, createdAt])
+  @@map("incident_audit_logs")
+}
+
+model SignalAggregate {
+  id            String   @id @default(uuid())
+  bucketStart   DateTime
+  bucketSize    String   @default("1m")
+  componentType String
+  severity      String
+  signalCount   Int      @default(0)
+  incidentCount Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([bucketStart, bucketSize, componentType, severity])
+  @@index([bucketStart])
+  @@index([componentType])
+  @@index([severity])
+  @@map("signal_aggregates")
+}

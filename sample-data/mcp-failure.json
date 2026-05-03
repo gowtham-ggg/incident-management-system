@@ -1,0 +1,12 @@
+{
+  "componentId": "MCP_GATEWAY_01",
+  "componentType": "MCP",
+  "severity": "P1",
+  "message": "MCP tool execution failure",
+  "payload": {
+    "timeoutMs": 5000,
+    "tool": "catalog.search",
+    "traceId": "trace-001"
+  },
+  "timestamp": "2026-04-30T10:00:00Z"
+}

@@ -1,0 +1,11 @@
+{
+  "componentId": "CACHE_CLUSTER_01",
+  "componentType": "CACHE",
+  "severity": "P2",
+  "message": "Redis latency spike",
+  "payload": {
+    "latency": "900ms",
+    "host": "redis-01"
+  },
+  "timestamp": "2026-04-30T10:00:00Z"
+}

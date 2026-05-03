@@ -1,0 +1,155 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: incident_management
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d incident_management"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mongodb:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    command: sh -c "npx prisma migrate deploy && node dist/src/server.js"
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/incident_management?schema=public
+      MONGO_URI: mongodb://mongodb:27017/incident_management
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CORS_ORIGIN: http://localhost:5173,http://localhost:5174
+      RATE_LIMIT_WINDOW_MS: 60000
+      RATE_LIMIT_MAX: 10000
+      QUEUE_CONCURRENCY: 3
+      DASHBOARD_CACHE_TTL_SECONDS: 30
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "4000:4000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  worker:
+    build:
+      context: ./backend
+    command: node dist/src/workers/worker.bootstrap.js
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/incident_management?schema=public
+      MONGO_URI: mongodb://mongodb:27017/incident_management
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      QUEUE_CONCURRENCY: 3
+      DASHBOARD_CACHE_TTL_SECONDS: 30
+    depends_on:
+      backend:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+    environment:
+      VITE_API_BASE_URL: http://localhost:4000/api
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "5173:5173"
+
+  traffic-simulator:
+    profiles: ["tools"]
+    build:
+      context: ./traffic-simulator
+    environment:
+      TARGET_API_URL: http://backend:4000/api/signals
+      REQUEST_TIMEOUT_MS: 5000
+      MAX_IN_FLIGHT: 500
+    depends_on:
+      backend:
+        condition: service_healthy
+    command: npm run scenario:mixed-load
+
+  example-node-service:
+    profiles: ["examples"]
+    build:
+      context: ./examples/node-service
+    environment:
+      PORT: 5001
+      SERVICE_NAME: EXAMPLE_NODE_SERVICE
+      IMS_URL: http://backend:4000
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "5001:5001"
+
+  url-monitor-service:
+    profiles: ["examples"]
+    build:
+      context: ./url-monitor-service
+    environment:
+      IMS_URL: http://backend:4000
+      MONITOR_INTERVAL_MS: 10000
+      LATENCY_THRESHOLD_MS: 1000
+      TARGET_URLS: http://example-node-service:5001/health,http://example-node-service:5001/api/slow,http://example-node-service:5001/api/fail
+    depends_on:
+      backend:
+        condition: service_healthy
+      example-node-service:
+        condition: service_started
+
+volumes:
+  postgres_data:
+  mongodb_data:
