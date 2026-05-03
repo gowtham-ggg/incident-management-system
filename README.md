@@ -159,27 +159,6 @@ docker compose config
 
 ![Incident Detail RCA Raw Signals](./screenshots/03-incident-detail-rca-raw-signals.png)
 
-## Clean Zip Command
-
-```bash
-zip -r incident-management-system-final.zip incident-management-system \
-  -x "*/node_modules/*" \
-  -x "*/dist/*" \
-  -x "*/build/*" \
-  -x "*/coverage/*" \
-  -x "*/.env" \
-  -x "*/.DS_Store" \
-  -x "incident-management-system/.codex"
-```
-
-Verification:
-
-```bash
-unzip -l incident-management-system-final.zip | grep -E "node_modules|dist|build|\\.env|\\.codex"
-```
-
-Expected result: no output means the zip is clean.
-
 ## Known Limitations
 
 - No authentication/RBAC (out of assignment scope)
